@@ -31,12 +31,12 @@ jobs:
           - target: macos-arm64
             runner: macos-15
             goos: darwin
-            archive: TiltDesktop-macos-arm64.zip
+            archive: TiltDesktop-macos-arm64.pkg
             checker: tilt-desktop-check
           - target: macos-amd64
             runner: macos-15-intel
             goos: darwin
-            archive: TiltDesktop-macos-amd64.zip
+            archive: TiltDesktop-macos-amd64.pkg
             checker: tilt-desktop-check
           - target: windows-amd64
             runner: windows-2025
@@ -89,9 +89,23 @@ jobs:
         if: runner.os == 'Linux'
         run: mv TiltDesktop.tar.xz ${{ matrix.archive }}
 
-      - name: Archive macOS app bundle
+      - name: Build macOS installer
         if: runner.os == 'macOS'
-        run: ditto -c -k --sequesterRsrc --keepParent TiltDesktop.app ${{ matrix.archive }}
+        run: bash packaging/macos/build.sh ${{ matrix.target }} ${{ matrix.archive }}
+
+      - name: Verify macOS installer on native runner
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          sudo installer -pkg "${{ matrix.archive }}" -target / -allowUntrusted
+          pkgutil --pkg-info dev.tilt-desktop.pkg
+          codesign --verify --strict /Applications/TiltDesktop.app
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' /Applications/TiltDesktop.app/Contents/Info.plist)
+          test -x "/Applications/TiltDesktop.app/Contents/MacOS/$executable"
+          case "${{ matrix.target }}" in
+            macos-arm64) lipo -verify_arch arm64 "/Applications/TiltDesktop.app/Contents/MacOS/$executable" ;;
+            macos-amd64) lipo -verify_arch x86_64 "/Applications/TiltDesktop.app/Contents/MacOS/$executable" ;;
+          esac
 
       - name: Archive Windows executable
         if: runner.os == 'Windows'
@@ -129,7 +143,7 @@ jobs:
             case "$target" in
               linux-amd64) archive="TiltDesktop-$target.tar.xz"; checker=tilt-desktop-check; suffix='' ;;
               windows-amd64) archive="TiltDesktop-$target.zip"; checker=tilt-desktop-check.exe; suffix='.exe' ;;
-              macos-*) archive="TiltDesktop-$target.zip"; checker=tilt-desktop-check; suffix='' ;;
+              macos-*) archive="TiltDesktop-$target.pkg"; checker=tilt-desktop-check; suffix='' ;;
             esac
             test -s "packages/tilt-desktop-$target/$archive"
             test -s "packages/tilt-desktop-$target/$checker"
@@ -204,5 +218,5 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" release/TiltDesktop-* release/tilt-desktop-check-* release/SHA256SUMS \
             --verify-tag --title "Tilt Desktop $GITHUB_REF_NAME" --generate-notes \
-            --notes "Native builds are unsigned and not notarized. Docker, k3d and Tilt must be installed separately." \
+            --notes "macOS packages are unsigned and not notarized; macOS apps are ad-hoc signed. Docker, k3d and Tilt must be installed separately." \
             "${flags[@]}"
