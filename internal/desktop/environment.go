@@ -13,18 +13,38 @@ import (
 	"github.com/jmeiracorbal/tilt-desktop/internal/environment"
 )
 
+// initializeEnvironment runs in the desktop user's environment, never in a
+// privileged installer. Missing tools are reported without preventing catalog
+// access; lifecycle operations retain their own dependency checks.
+func (v *view) initializeEnvironment() {
+	var report environment.Report
+	v.execute("Checking environment", func(ctx context.Context) error {
+		report = v.checkEnvironment(ctx)
+		return nil
+	}, func() {
+		v.refreshAll()
+		if !report.Ready {
+			v.showEnvironmentReport(report)
+		}
+	})
+}
+
 func (v *view) showEnvironment() {
 	var report environment.Report
 	v.execute("Checking environment", func(ctx context.Context) error {
-		report = environment.NewChecker().Check(ctx)
+		report = v.checkEnvironment(ctx)
 		return nil
 	}, func() {
-		label := widget.NewLabel(formatEnvironmentReport(report))
-		label.Wrapping = fyne.TextWrapWord
-		panel := dialog.NewCustom("Environment", "Close", container.NewVScroll(label), v.window)
-		panel.Resize(fyne.NewSize(620, 420))
-		panel.Show()
+		v.showEnvironmentReport(report)
 	})
+}
+
+func (v *view) showEnvironmentReport(report environment.Report) {
+	label := widget.NewLabel(formatEnvironmentReport(report))
+	label.Wrapping = fyne.TextWrapWord
+	panel := dialog.NewCustom("Environment", "Close", container.NewVScroll(label), v.window)
+	panel.Resize(fyne.NewSize(620, 420))
+	panel.Show()
 }
 
 func formatEnvironmentReport(report environment.Report) string {

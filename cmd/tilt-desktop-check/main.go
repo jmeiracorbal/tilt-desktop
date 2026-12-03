@@ -14,6 +14,10 @@ import (
 )
 
 func main() {
+	if err := environment.ConfigureProcessPath(); err != nil {
+		fmt.Fprintf(os.Stderr, "configure executable PATH: %v\n", err)
+		os.Exit(2)
+	}
 	ctx,cancel := context.WithTimeout(context.Background(),30*time.Second)
 	defer cancel()
 	os.Exit(run(ctx, os.Stdout, os.Stderr, os.Args[1:], environment.NewChecker().Check))
