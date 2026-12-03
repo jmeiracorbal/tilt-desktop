@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/jmeiracorbal/tilt-desktop/internal/application"
+	"github.com/jmeiracorbal/tilt-desktop/internal/environment"
 	"github.com/jmeiracorbal/tilt-desktop/internal/project"
 	"github.com/jmeiracorbal/tilt-desktop/internal/tilt"
 )
@@ -40,6 +41,7 @@ type Backend interface {
 type view struct {
 	window fyne.Window
 	backend Backend
+	checkEnvironment func(context.Context) environment.Report
 
 	items []application.State
 	resources []tilt.Resource
@@ -63,11 +65,11 @@ type view struct {
 
 // NewWindow creates the initial native desktop UI. Every potentially blocking
 // backend operation runs outside Fyne's event goroutine.
-func NewWindow(app fyne.App, backend Backend) (fyne.Window, error) {
-	if app == nil || backend == nil {
-		return nil, errors.New("Fyne application and backend are required")
+func NewWindow(app fyne.App, backend Backend, check func(context.Context) environment.Report) (fyne.Window, error) {
+	if app == nil || backend == nil || check == nil {
+		return nil, errors.New("Fyne application, backend and environment checker are required")
 	}
-	v := &view{window: app.NewWindow("Tilt Desktop"), backend: backend}
+	v := &view{window: app.NewWindow("Tilt Desktop"), backend: backend, checkEnvironment: check}
 	v.window.Resize(fyne.NewSize(1100, 740))
 
 	v.title = widget.NewLabelWithStyle("Select a project", fyne.TextAlignLeading, fyne.TextStyle{Bold:true})
@@ -134,7 +136,7 @@ func NewWindow(app fyne.App, backend Backend) (fyne.Window, error) {
 	v.window.SetContent(container.NewBorder(nil, container.NewPadded(v.notice), nil, nil, split))
 	v.window.SetCloseIntercept(v.confirmClose)
 	v.syncCatalog()
-	v.refreshAll()
+	v.initializeEnvironment()
 	return v.window, nil
 }
 
