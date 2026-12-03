@@ -103,8 +103,8 @@ jobs:
           executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' /Applications/TiltDesktop.app/Contents/Info.plist)
           test -x "/Applications/TiltDesktop.app/Contents/MacOS/$executable"
           case "${{ matrix.target }}" in
-            macos-arm64) lipo -verify_arch arm64 "/Applications/TiltDesktop.app/Contents/MacOS/$executable" ;;
-            macos-amd64) lipo -verify_arch x86_64 "/Applications/TiltDesktop.app/Contents/MacOS/$executable" ;;
+            macos-arm64) lipo "/Applications/TiltDesktop.app/Contents/MacOS/$executable" -verify_arch arm64 ;;
+            macos-amd64) lipo "/Applications/TiltDesktop.app/Contents/MacOS/$executable" -verify_arch x86_64 ;;
           esac
 
       - name: Archive Windows executable
