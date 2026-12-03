@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"github.com/jmeiracorbal/tilt-desktop/internal/application"
+	"github.com/jmeiracorbal/tilt-desktop/internal/environment"
 	"github.com/jmeiracorbal/tilt-desktop/internal/project"
 	"github.com/jmeiracorbal/tilt-desktop/internal/tilt"
 )
@@ -34,23 +35,28 @@ func (s *stubBackend) Delete(context.Context,string,bool)error{return nil}
 func (s *stubBackend) Resources(context.Context,string)([]tilt.Resource,error){return nil,nil}
 func (s *stubBackend) Logs(context.Context,string,string,int)([]byte,error){return nil,nil}
 
+func readyEnvironment(context.Context) environment.Report {
+	return environment.Report{Ready: true}
+}
+
 func TestHeadlessWindowBuildsWithPersistedProjects(t *testing.T) {
 	app:=test.NewApp()
 	defer app.Quit()
 	m:=&stubBackend{entries:[]application.State{{
 		ProjectID:"td-abc",Directory:"/tmp/my-app",ClusterName:"td-abc",Registered:true,Phase:"idle",
 	}}}
-	window,err:=NewWindow(app,m)
+	window,err:=NewWindow(app,m,readyEnvironment)
 	if err!=nil {t.Fatal(err)}
 	if window.Content()==nil {t.Fatal("window has no content")}
 	if window.Title()!="Tilt Desktop" {t.Fatalf("window title: %s",window.Title())}
 }
 
 func TestWindowRequiresDependencies(t *testing.T) {
-	if _,err:=NewWindow(nil,nil);err==nil{t.Fatal("accepted missing app and backend")}
+	if _,err:=NewWindow(nil,nil,readyEnvironment);err==nil{t.Fatal("accepted missing app and backend")}
 	app:=test.NewApp()
 	defer app.Quit()
-	if _,err:=NewWindow(app,nil);err==nil{t.Fatal("accepted missing backend")}
+	if _,err:=NewWindow(app,nil,readyEnvironment);err==nil{t.Fatal("accepted missing backend")}
+	if _,err:=NewWindow(app,&stubBackend{},nil);err==nil{t.Fatal("accepted missing checker")}
 }
 
 func TestActionsFailClosedForUnverifiedSessions(t *testing.T){
