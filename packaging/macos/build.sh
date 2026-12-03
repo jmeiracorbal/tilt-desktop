@@ -39,7 +39,7 @@ ditto TiltDesktop.app "$work/root/TiltDesktop.app"
 bundle="$work/root/TiltDesktop.app"
 plist="$bundle/Contents/Info.plist"
 executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")
-lipo -verify_arch "$arch" "$bundle/Contents/MacOS/$executable"
+lipo "$bundle/Contents/MacOS/$executable" -verify_arch "$arch"
 plutil -replace CFBundleShortVersionString -string "$version" "$plist"
 plutil -replace CFBundleVersion -string "$version" "$plist"
 
