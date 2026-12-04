@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <installer-gui-script minSpecVersion="2">
   <title>Tilt Desktop</title>
+  <background file="logo.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+  <welcome file="welcome.rtf"/>
+  <conclusion file="conclusion.rtf"/>
   <options customize="never" require-scripts="false" hostArchitectures="@ARCH@"/>
   <domains enable_localSystem="true" enable_currentUserHome="false" enable_anywhere="false"/>
   <choices-outline>
