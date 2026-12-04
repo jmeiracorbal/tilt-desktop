@@ -112,50 +112,7 @@ Download the package and checksum manifest from [GitHub Releases](https://github
 For Apple Silicon, download only `TiltDesktop-macos-arm64.pkg` from the release (Intel: `TiltDesktop-macos-amd64.pkg`). There is no separate macOS checker to run. To verify the Apple Silicon installer, optionally download `SHA256SUMS` from the same release and run:
 
 ```sh
-grep -E '  TiltDesktop-macos-arm64\.pkg
-```
-
-Open the matching installer in Finder and launch Tilt Desktop from Applications. The installer does not require Go or Fyne on the target machine. Quit any existing running copy before installation. The desktop checks dependencies on launch as your user; missing dependencies are reported, not installed automatically.
-
-The packages are intended for development testing. The macOS installer is unsigned and not notarized; the app has an ad-hoc signature, not a Developer ID signature. Gatekeeper may restrict installation or launch. Checksums verify integrity, not publisher identity. Do not disable system security protections. Docker, k3d and Tilt remain external prerequisites. Real Docker/k3d/Tilt integration is validated only on Linux; native GUI and runtime behavior on macOS and Windows remain unverified. Linux curl installation and the Windows installer remain pending.
-
-## Application manager
-
-The Go API can start a project from its existing folder without requiring manual k3d setup:
-
-```go
-manager, err := application.NewLocalManager()
-if err != nil { return err }
-defer manager.Close()
-
-project, err := manager.Register("/absolute/path/to/project")
-if err != nil { return err }
-
-if err := manager.Start(ctx, project.ID); err != nil { return err }
-state, err := manager.Status(project.ID)
-if err != nil { return err }
-_ = state
-
-// Stops Tilt and the dedicated cluster without removing its data.
-return manager.Stop(ctx, project.ID)
-```
-
-Deletion is separate and requires confirmation: `manager.Delete(ctx, project.ID, true)`. Dedicated clusters remain the default. Use `manager.RegisterShared(directory, "td-shared-development")` to explicitly assign a project to a managed shared cluster. The name must begin with `td-shared-` and be a valid k3d name. Existing assignments cannot be changed by registration. `manager.ListSharedClusters()` reports catalog membership; `manager.StopSharedCluster(ctx, name)` and `manager.DeleteSharedCluster(ctx, name, true)` are separate cluster operations. The shared cluster remains registered even after its last project is removed until explicitly deleted. `Reconcile` / `ReconcileAll` must be used to check unresolved sessions before attempting to restart them. A running orphan is never silently adopted.
-
-## Development
-
-```sh
-go test -count=1 ./...
-go vet ./...
-
-# Requires a working Docker runtime, k3d, Tilt, and kubectl:
-go test -v -tags=integration -count=1 -timeout=15m ./internal/integration
-```
-
-The application core uses the Go standard library and golang.org/x/sys for platform-specific locking, permissions and process checks. Fyne 2.8.2 is a dependency of the UI only.
-
-The architecture and verified implementation changes are recorded in Google Drive at `Proyectos/Opensource/Tilt Desktop`.
- SHA256SUMS | shasum -a 256 -c
+grep -E '  TiltDesktop-macos-arm64\.pkg$' SHA256SUMS | shasum -a 256 -c
 ```
 
 Open the matching installer in Finder and launch Tilt Desktop from Applications. The installer does not require Go or Fyne on the target machine. Quit any existing running copy before installation. The desktop checks dependencies on launch as your user; missing dependencies are reported, not installed automatically.
