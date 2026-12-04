@@ -43,6 +43,9 @@ jobs:
             checker: tilt-desktop-check.exe
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -88,15 +91,31 @@ jobs:
         if: runner.os == 'Linux'
         run: mv TiltDesktop.tar.xz ${{ matrix.archive }}
 
-      - name: Build macOS installer
-        if: runner.os == 'macOS'
-        run: bash packaging/macos/build.sh ${{ matrix.target }} ${{ matrix.archive }}
+      - name: Build macOS development installer
+        if: runner.os == 'macOS' && !(github.event_name == 'push' && github.ref_type == 'tag')
+        run: bash packaging/macos/build.sh ${{ matrix.target }} ${{ matrix.archive }} development
+
+      - name: Sign and notarize macOS release installer
+        if: runner.os == 'macOS' && github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          APPLE_CERTIFICATES_P12_BASE64: ${{ secrets.APPLE_CERTIFICATES_P12_BASE64 }}
+          APPLE_CERTIFICATES_PASSWORD: ${{ secrets.APPLE_CERTIFICATES_PASSWORD }}
+          APPLE_NOTARY_KEY_BASE64: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          MACOS_APP_IDENTITY: ${{ vars.MACOS_APP_IDENTITY }}
+          MACOS_INSTALLER_IDENTITY: ${{ vars.MACOS_INSTALLER_IDENTITY }}
+        run: bash packaging/macos/release.sh ${{ matrix.target }} ${{ matrix.archive }}
 
       - name: Verify macOS installer on native runner
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          sudo installer -pkg "${{ matrix.archive }}" -target / -allowUntrusted
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
+            sudo installer -pkg "${{ matrix.archive }}" -target /
+          else
+            sudo installer -pkg "${{ matrix.archive }}" -target / -allowUntrusted
+          fi
           pkgutil --pkg-info dev.tilt-desktop.pkg
           codesign --verify --strict /Applications/TiltDesktop.app
           executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' /Applications/TiltDesktop.app/Contents/Info.plist)
@@ -227,5 +246,5 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" release/TiltDesktop-* release/tilt-desktop-check-* release/SHA256SUMS \
             --verify-tag --title "Tilt Desktop $GITHUB_REF_NAME" --generate-notes \
-            --notes "macOS packages are unsigned and not notarized; macOS apps are ad-hoc signed. Docker, k3d and Tilt must be installed separately." \
+            --notes "macOS installers are Developer ID signed and notarized by Apple. Docker, k3d and Tilt must be installed separately." \
             "${flags[@]}"
