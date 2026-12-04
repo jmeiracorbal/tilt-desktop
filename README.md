@@ -68,7 +68,7 @@ Long-running operations execute off the GUI thread. **Refresh** reconciles the p
 
 ### Environment diagnostics
 
-At application startup, Tilt Desktop checks Docker, k3d, Tilt and the Linux-container Docker daemon as the current desktop user. If requirements are missing, the **Environment** dialog opens automatically; the project catalog remains accessible. The Environment button repeats the check. Lifecycle operations still validate their own requirements before modifying external resources.
+At application startup, Tilt Desktop opens the **Environment** tab and checks Docker, k3d, Tilt and the Linux-container Docker daemon as the current desktop user once the GUI event loop starts. The tab displays the checking state, the complete result and guidance for unavailable requirements. **Check again** repeats the check without restarting the application. The project catalog remains accessible; lifecycle operations still validate their own requirements before modifying external resources. Initialization failures (including catalog access and instance locking) are displayed in a native startup error window instead of being reported only to the process log.
 
 On macOS, Finder does not inherit the interactive shell's PATH. Both the desktop and the headless checker preserve inherited absolute PATH entries and add the standard Homebrew, Docker Desktop user CLI and system directories. All probes and child processes use this same process PATH. No shell initialization files are executed and no system or user configuration is changed.
 
