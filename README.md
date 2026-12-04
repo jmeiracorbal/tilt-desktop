@@ -72,7 +72,7 @@ At application startup, Tilt Desktop checks Docker, k3d, Tilt and the Linux-cont
 
 On macOS, Finder does not inherit the interactive shell's PATH. Both the desktop and the headless checker preserve inherited absolute PATH entries and add the standard Homebrew, Docker Desktop user CLI and system directories. All probes and child processes use this same process PATH. No shell initialization files are executed and no system or user configuration is changed.
 
-The platform-specific `tilt-desktop-check` binary (`tilt-desktop-check.exe` on Windows) uses the same Go evaluator without Fyne, a display, CGO or access to the project catalog:
+The developer and installer-tooling command `tilt-desktop-check` (`tilt-desktop-check.exe` on Windows) uses the same Go evaluator without Fyne, a display, CGO or access to the project catalog:
 
 ```sh
 CGO_ENABLED=0 go build -o tilt-desktop-check ./cmd/tilt-desktop-check
@@ -94,27 +94,68 @@ The `Desktop packages` GitHub Actions workflow creates native packages using the
 | macOS Intel | `tilt-desktop-macos-amd64` | `TiltDesktop-macos-amd64.pkg` |
 | Windows x86-64 | `tilt-desktop-windows-amd64` | `TiltDesktop-windows-amd64.zip` |
 
-Each artifact includes the matching headless checker. The macOS installer uses Apple's pkgbuild and productbuild, installs the application in /Applications, and contains no privileged installation hooks. CI installs each macOS package on its matching native runner and checks the receipt, application architecture and ad-hoc code signature. A CI package uses version 0.0.1; tagged packages use the numeric portion of the tag for macOS receipts and bundle metadata, so prereleases of the same numeric version share the receipt version.
+The macOS artifacts contain only their respective `.pkg` installer. The Linux and Windows artifacts include the matching headless checker for future installer tooling. The macOS installer uses Apple's pkgbuild and productbuild, installs the application in /Applications, and contains no privileged installation hooks. CI installs each macOS package on its matching native runner and checks the receipt, application architecture and ad-hoc code signature. A CI package uses version 0.0.1; tagged packages use the numeric portion of the tag for macOS receipts and bundle metadata, so prereleases of the same numeric version share the receipt version.
 
 ### Tagged releases
 
-Pushing a version tag from the history of `main` (for example `v0.1.0-rc.1`) runs the same native matrix. The release-assets job collects the four packages and four checkers, generates `SHA256SUMS`, and verifies all eight checksums. Only a valid tag push can publish a release, after every native build and verification succeeds. Prerelease tags are published as prereleases, not as the latest stable version. Publication does not create tags or overwrite an existing release.
+Pushing a version tag from the history of `main` (for example `v0.1.0-rc.1`) runs the same native matrix. The release-assets job collects the four packages and the Linux and Windows checkers, generates `SHA256SUMS`, and verifies all six checksums. Only a valid tag push can publish a release, after every native build and verification succeeds. Prerelease tags are published as prereleases, not as the latest stable version. Publication does not create tags or overwrite an existing release.
 
-Download the package, matching checker and manifest from [GitHub Releases](https://github.com/jmeiracorbal/tilt-desktop/releases), or use the retained CI artifacts for testing. Checker filenames in releases are:
+Download the package and checksum manifest from [GitHub Releases](https://github.com/jmeiracorbal/tilt-desktop/releases), or use the retained CI artifacts for testing. Standalone checkers are distributed only for Linux and Windows:
 
 | Target | Checker |
 | --- | --- |
 | Linux x86-64 | `tilt-desktop-check-linux-amd64` |
-| macOS Apple Silicon | `tilt-desktop-check-macos-arm64` |
-| macOS Intel | `tilt-desktop-check-macos-amd64` |
 | Windows x86-64 | `tilt-desktop-check-windows-amd64.exe` |
 
 ### Install on macOS
 
-For Apple Silicon, download `TiltDesktop-macos-arm64.pkg`, `tilt-desktop-check-macos-arm64` and `SHA256SUMS` from the same release. Verify the two matching checksums:
+For Apple Silicon, download only `TiltDesktop-macos-arm64.pkg` from the release (Intel: `TiltDesktop-macos-amd64.pkg`). There is no separate macOS checker to run. To verify the Apple Silicon installer, optionally download `SHA256SUMS` from the same release and run:
 
 ```sh
-grep -E '  (TiltDesktop-macos-arm64\.pkg|tilt-desktop-check-macos-arm64)$' SHA256SUMS | shasum -a 256 -c
+grep -E '  TiltDesktop-macos-arm64\.pkg
+```
+
+Open the matching installer in Finder and launch Tilt Desktop from Applications. The installer does not require Go or Fyne on the target machine. Quit any existing running copy before installation. The desktop checks dependencies on launch as your user; missing dependencies are reported, not installed automatically.
+
+The packages are intended for development testing. The macOS installer is unsigned and not notarized; the app has an ad-hoc signature, not a Developer ID signature. Gatekeeper may restrict installation or launch. Checksums verify integrity, not publisher identity. Do not disable system security protections. Docker, k3d and Tilt remain external prerequisites. Real Docker/k3d/Tilt integration is validated only on Linux; native GUI and runtime behavior on macOS and Windows remain unverified. Linux curl installation and the Windows installer remain pending.
+
+## Application manager
+
+The Go API can start a project from its existing folder without requiring manual k3d setup:
+
+```go
+manager, err := application.NewLocalManager()
+if err != nil { return err }
+defer manager.Close()
+
+project, err := manager.Register("/absolute/path/to/project")
+if err != nil { return err }
+
+if err := manager.Start(ctx, project.ID); err != nil { return err }
+state, err := manager.Status(project.ID)
+if err != nil { return err }
+_ = state
+
+// Stops Tilt and the dedicated cluster without removing its data.
+return manager.Stop(ctx, project.ID)
+```
+
+Deletion is separate and requires confirmation: `manager.Delete(ctx, project.ID, true)`. Dedicated clusters remain the default. Use `manager.RegisterShared(directory, "td-shared-development")` to explicitly assign a project to a managed shared cluster. The name must begin with `td-shared-` and be a valid k3d name. Existing assignments cannot be changed by registration. `manager.ListSharedClusters()` reports catalog membership; `manager.StopSharedCluster(ctx, name)` and `manager.DeleteSharedCluster(ctx, name, true)` are separate cluster operations. The shared cluster remains registered even after its last project is removed until explicitly deleted. `Reconcile` / `ReconcileAll` must be used to check unresolved sessions before attempting to restart them. A running orphan is never silently adopted.
+
+## Development
+
+```sh
+go test -count=1 ./...
+go vet ./...
+
+# Requires a working Docker runtime, k3d, Tilt, and kubectl:
+go test -v -tags=integration -count=1 -timeout=15m ./internal/integration
+```
+
+The application core uses the Go standard library and golang.org/x/sys for platform-specific locking, permissions and process checks. Fyne 2.8.2 is a dependency of the UI only.
+
+The architecture and verified implementation changes are recorded in Google Drive at `Proyectos/Opensource/Tilt Desktop`.
+ SHA256SUMS | shasum -a 256 -c
 ```
 
 Open the matching installer in Finder and launch Tilt Desktop from Applications. The installer does not require Go or Fyne on the target machine. Quit any existing running copy before installation. The desktop checks dependencies on launch as your user; missing dependencies are reported, not installed automatically.
