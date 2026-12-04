@@ -32,12 +32,10 @@ jobs:
             runner: macos-15
             goos: darwin
             archive: TiltDesktop-macos-arm64.pkg
-            checker: tilt-desktop-check
           - target: macos-amd64
             runner: macos-15-intel
             goos: darwin
             archive: TiltDesktop-macos-amd64.pkg
-            checker: tilt-desktop-check
           - target: windows-amd64
             runner: windows-2025
             goos: windows
@@ -66,6 +64,7 @@ jobs:
         run: go test -tags ci -count=1 ./...
 
       - name: Build headless installer preflight
+        if: runner.os != 'macOS'
         env:
           CGO_ENABLED: '0'
         run: go build -trimpath -o ${{ matrix.checker }} ./cmd/tilt-desktop-check
@@ -139,16 +138,26 @@ jobs:
         run: |
           set -euo pipefail
           mkdir release
+          shopt -s nullglob dotglob
           for target in linux-amd64 macos-arm64 macos-amd64 windows-amd64; do
             case "$target" in
               linux-amd64) archive="TiltDesktop-$target.tar.xz"; checker=tilt-desktop-check; suffix='' ;;
               windows-amd64) archive="TiltDesktop-$target.zip"; checker=tilt-desktop-check.exe; suffix='.exe' ;;
-              macos-*) archive="TiltDesktop-$target.pkg"; checker=tilt-desktop-check; suffix='' ;;
+              macos-*) archive="TiltDesktop-$target.pkg"; checker=''; suffix='' ;;
             esac
-            test -s "packages/tilt-desktop-$target/$archive"
-            test -s "packages/tilt-desktop-$target/$checker"
-            cp -- "packages/tilt-desktop-$target/$archive" "release/$archive"
-            cp -- "packages/tilt-desktop-$target/$checker" "release/tilt-desktop-check-$target$suffix"
+            directory="packages/tilt-desktop-$target"
+            entries=("$directory"/*)
+            test -f "$directory/$archive"
+            test -s "$directory/$archive"
+            cp -- "$directory/$archive" "release/$archive"
+            if [[ -n "$checker" ]]; then
+              test "${#entries[@]}" -eq 2
+              test -f "$directory/$checker"
+              test -s "$directory/$checker"
+              cp -- "$directory/$checker" "release/tilt-desktop-check-$target$suffix"
+            else
+              test "${#entries[@]}" -eq 1
+            fi
           done
 
       - name: Generate and verify SHA-256 manifest
@@ -157,7 +166,7 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum -- TiltDesktop-* tilt-desktop-check-* > SHA256SUMS
-          test "$(wc -l < SHA256SUMS)" -eq 8
+          test "$(wc -l < SHA256SUMS)" -eq 6
           sha256sum --strict --check SHA256SUMS
 
       - name: Upload verified release assets
@@ -203,7 +212,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(wc -l < SHA256SUMS)" -eq 8
+          test "$(wc -l < SHA256SUMS)" -eq 6
           sha256sum --strict --check SHA256SUMS
 
       - name: Create GitHub release
