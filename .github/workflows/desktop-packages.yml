@@ -91,6 +91,20 @@ jobs:
         if: runner.os == 'Linux'
         run: mv TiltDesktop.tar.xz ${{ matrix.archive }}
 
+      - name: Validate macOS packaging scripts
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n packaging/macos/build.sh
+          bash -n packaging/macos/release.sh
+          if env -i PATH="$PATH" GITHUB_REF_TYPE=tag GITHUB_EVENT_NAME=push \
+              bash packaging/macos/release.sh "${{ matrix.target }}" "${{ matrix.archive }}"; then
+            echo "Release accepted missing credentials" >&2
+            exit 1
+          fi
+          test ! -e "${{ matrix.archive }}"
+
       - name: Build macOS development installer
         if: runner.os == 'macOS' && !(github.event_name == 'push' && github.ref_type == 'tag')
         run: bash packaging/macos/build.sh ${{ matrix.target }} ${{ matrix.archive }} development
@@ -116,6 +130,12 @@ jobs:
           else
             sudo installer -pkg "${{ matrix.archive }}" -target / -allowUntrusted
           fi
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          pkgutil --expand "${{ matrix.archive }}" "$work/expanded"
+          for resource in logo.png welcome.rtf conclusion.rtf; do
+            test -n "$(find "$work/expanded/Resources" -type f -name "$resource" -size +0c -print)"
+          done
           pkgutil --pkg-info dev.tilt-desktop.pkg
           codesign --verify --strict /Applications/TiltDesktop.app
           executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' /Applications/TiltDesktop.app/Contents/Info.plist)
