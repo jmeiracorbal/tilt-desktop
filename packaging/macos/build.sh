@@ -1,13 +1,21 @@
 #!/bin/bash
 set -euo pipefail
 
-if [[ $# -ne 2 ]]; then
-  echo "Usage: bash packaging/macos/build.sh <macos-arm64|macos-amd64> <output.pkg>" >&2
+if [[ $# -ne 3 ]]; then
+  echo "Usage: bash packaging/macos/build.sh <macos-arm64|macos-amd64> <output.pkg> <development|release>" >&2
   exit 2
 fi
 
 target=$1
 output=$2
+mode=$3
+case "$mode" in
+  development) ;;
+  release)
+    : "${MACOS_SIGNING_KEYCHAIN:?}" "${MACOS_APP_IDENTITY:?}" "${MACOS_INSTALLER_IDENTITY:?}"
+    ;;
+  *) echo "Unsupported signing mode: $mode" >&2; exit 2 ;;
+esac
 case "$target" in
   macos-arm64) arch=arm64 ;;
   macos-amd64) arch=x86_64 ;;
@@ -43,9 +51,17 @@ lipo "$bundle/Contents/MacOS/$executable" -verify_arch "$arch"
 plutil -replace CFBundleShortVersionString -string "$version" "$plist"
 plutil -replace CFBundleVersion -string "$version" "$plist"
 
-# Metadata changes invalidate the original signature. Use only an ad-hoc
-# signature for these development packages, not a Developer ID signature.
-codesign --force --sign - --timestamp=none "$bundle"
+# Metadata changes invalidate the original signature. Development builds are
+# explicitly ad-hoc signed; release builds must use Developer ID.
+case "$mode" in
+  development)
+    codesign --force --sign - --timestamp=none "$bundle"
+    ;;
+  release)
+    codesign --force --sign "$MACOS_APP_IDENTITY" --keychain "$MACOS_SIGNING_KEYCHAIN" \
+      --options runtime --timestamp "$bundle"
+    ;;
+esac
 codesign --verify --strict "$bundle"
 
 pkgbuild --root "$work/root" \
@@ -55,6 +71,12 @@ pkgbuild --root "$work/root" \
 
 sed -e "s/@ARCH@/$arch/g" -e "s/@VERSION@/$version/g" \
   "$script_dir/distribution.xml" > "$work/distribution.xml"
-productbuild --distribution "$work/distribution.xml" \
-  --package-path "$work" "$output"
+mkdir "$work/resources"
+cp "$script_dir/resources/"*.rtf "$work/resources/"
+sips -Z 104 "$script_dir/../../cmd/tilt-desktop/Icon.png" --out "$work/resources/logo.png"
+product_args=(--distribution "$work/distribution.xml" --package-path "$work" --resources "$work/resources")
+if [[ "$mode" == release ]]; then
+  product_args+=(--sign "$MACOS_INSTALLER_IDENTITY" --keychain "$MACOS_SIGNING_KEYCHAIN" --timestamp)
+fi
+productbuild "${product_args[@]}" "$output"
 test -s "$output"
