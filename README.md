@@ -66,6 +66,16 @@ Use **Shared clusters** to inspect registry ports and project/session counts, st
 
 Long-running operations execute off the GUI thread. **Refresh** reconciles the persisted catalog against observable Tilt sessions. Unverified, orphaned or starting sessions block destructive operations. Closing the window while managed sessions are running asks whether to stop them first; it does not run `tilt down`.
 
+### Platform appearance
+
+Tilt Desktop uses one Go application and one shared Fyne workspace. The compile target selects an explicit macOS, Windows or Linux presentation profile in `internal/desktop/appearance`. The profiles define light and dark palettes, typography sizes, control radii, spacing and sidebar proportions. The app follows the light/dark variant provided by Fyne's system appearance settings. Linux uses a neutral desktop-inspired profile rather than assuming a particular distribution or desktop environment.
+
+The project sidebar, independent Environment page, resource and log pages, and structured dependency results share the same application operations. Menus use Fyne's native macOS menu bar and its window menus on Linux and Windows, with Command shortcuts on macOS and Control shortcuts elsewhere. The application icon is reused from the existing package asset.
+
+Fyne renders its own controls and shares font and icon resources; the profiles are platform-inspired, not AppKit, WinUI or GTK widgets. No additional GUI toolkit or Go dependency is required.
+
+Native packaging CI runs the presentation tests on each target, checks palette contrast in both variants and retains headless workspace, resource and setup PNG previews as separate `ui-preview-<target>` artifacts. These are rendered by Fyne's software test driver, not captures of the native operating-system window chrome. Visual inspection and functional testing on real desktops remain necessary.
+
 ### Environment diagnostics
 
 At application startup, Tilt Desktop opens the **Environment** tab and checks Docker, k3d, Tilt and the Linux-container Docker daemon as the current desktop user once the GUI event loop starts. The tab displays the checking state, the complete result and guidance for unavailable requirements. **Check again** repeats the check without restarting the application. The project catalog remains accessible; lifecycle operations still validate their own requirements before modifying external resources. Initialization failures (including catalog access and instance locking) are displayed in a native startup error window instead of being reported only to the process log.
