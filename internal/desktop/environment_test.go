@@ -5,25 +5,26 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
 
 	"github.com/jmeiracorbal/tilt-desktop/internal/environment"
 )
 
-func TestFormatEnvironmentReport(t *testing.T) {
-	report := environment.Report{Checks: []environment.CheckResult{
-		{Name: "docker", Path: "/usr/bin/docker", Version: "Docker version 28.3.0", Available: true},
-		{Name: "k3d", Error: "not found"},
-		{Name: "tilt", Error: "not found"},
-		{Name: "Docker daemon", Error: "permission denied"},
-	}}
-	output := formatEnvironmentReport(report)
-	for _, want := range []string{
-		"requirements are not satisfied", "docker: Available", "/usr/bin/docker",
-		"Docker version 28.3.0", "Docker daemon: Unavailable", "permission denied",
-		"Install k3d", "Install Tilt", "Start your Docker runtime", "Check again",
+func TestEnvironmentCheckDetails(t *testing.T) {
+	for _, tc := range []struct {
+		check environment.CheckResult
+		want []string
+	}{
+		{environment.CheckResult{Name: "docker", Path: "/usr/bin/docker", Version: "Docker version 28.3.0", Available: true}, []string{"/usr/bin/docker", "Docker version 28.3.0"}},
+		{environment.CheckResult{Name: "k3d", Error: "not found"}, []string{"not found", "Install k3d"}},
+		{environment.CheckResult{Name: "tilt", Error: "not found"}, []string{"Install Tilt"}},
+		{environment.CheckResult{Name: "Docker daemon", Error: "permission denied"}, []string{"permission denied", "Start your Docker runtime"}},
 	} {
-		if !strings.Contains(output, want) {
-			t.Fatalf("missing %q in %q", want, output)
+		output := formatEnvironmentCheck(tc.check)
+		for _, want := range tc.want {
+			if !strings.Contains(output, want) {
+				t.Fatalf("missing %q in %q", want, output)
+			}
 		}
 	}
 }
@@ -43,7 +44,12 @@ func TestEnvironmentPanelSetupAndRetry(t *testing.T) {
 	panel.show(environment.Report{Checks: []environment.CheckResult{
 		{Name: "k3d", Error: "not found"},
 	}})
-	if panel.status.Text != "Setup required" || !strings.Contains(panel.details.Text, "Install k3d") {
+	if panel.status.Text != "Setup required" || len(panel.checks.Objects) != 1 {
+		t.Fatal("missing prerequisite is not visible")
+	}
+	card := panel.checks.Objects[0].(*widget.Card)
+	if card.Title != "k3d" || card.Subtitle != "Unavailable" ||
+		!strings.Contains(card.Content.(*widget.Label).Text, "Install k3d") {
 		t.Fatal("missing prerequisite is not explained")
 	}
 	test.Tap(panel.retry)
@@ -51,11 +57,17 @@ func TestEnvironmentPanelSetupAndRetry(t *testing.T) {
 		t.Fatalf("retry requests: %d", rechecks)
 	}
 	panel.checking()
+	if len(panel.checks.Objects) != 0 {
+		t.Fatal("stale diagnostic visible while checking")
+	}
 	panel.show(environment.Report{Ready: true, Checks: []environment.CheckResult{
 		{Name: "k3d", Available: true, Path: "/usr/bin/k3d", Version: "v5.8.3"},
 	}})
-	if panel.status.Text != "Environment ready" || strings.Contains(panel.details.Text, "not found") ||
-		!strings.Contains(panel.details.Text, "k3d: Available") {
+	if panel.status.Text != "Environment ready" || len(panel.checks.Objects) != 1 {
+		t.Fatal("successful retry did not replace the previous state")
+	}
+	card = panel.checks.Objects[0].(*widget.Card)
+	if card.Subtitle != "Available" || strings.Contains(card.Content.(*widget.Label).Text, "not found") {
 		t.Fatal("successful retry did not replace the previous failure")
 	}
 }
