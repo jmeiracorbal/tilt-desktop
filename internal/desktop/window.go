@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/jmeiracorbal/tilt-desktop/internal/application"
@@ -47,6 +48,10 @@ type view struct {
 	resources []tilt.Resource
 	selected string
 	busy bool
+	syncingCatalog bool
+	tabs *container.AppTabs
+	menu *fyne.MainMenu
+	menuBindings []menuBinding
 
 	projects *widget.List
 	resourceList *widget.List
@@ -71,6 +76,7 @@ func NewWindow(app fyne.App, backend Backend, check func(context.Context) enviro
 	}
 	v := &view{window: app.NewWindow("Tilt Desktop"), backend: backend, checkEnvironment: check}
 	v.window.Resize(fyne.NewSize(1100, 740))
+	v.window.SetIcon(app.Icon())
 
 	v.title = widget.NewLabelWithStyle("Select a project", fyne.TextAlignLeading, fyne.TextStyle{Bold:true})
 	v.metadata = widget.NewLabel("Register an existing folder containing a Tiltfile.")
@@ -98,46 +104,33 @@ func NewWindow(app fyne.App, backend Backend, check func(context.Context) enviro
 		if index < 0 || index >= len(v.items) { return }
 		v.selected = v.items[index].ProjectID
 		v.showSelection()
+		if !v.syncingCatalog {
+			v.tabs.SelectIndex(1)
+		}
 	}
 	v.projects.OnUnselected = func(_ widget.ListItemID) {
 		// The selected ID is retained while the list is refreshed.
 	}
 
-	v.add = widget.NewButton("Add project", v.chooseFolder)
-	v.shared = widget.NewButton("Shared clusters", v.showSharedClusters)
+	v.add = widget.NewButtonWithIcon("Add project", theme.ContentAddIcon(), v.chooseFolder)
+	v.shared = widget.NewButtonWithIcon("Shared clusters", theme.StorageIcon(), v.showSharedClusters)
 	v.environment = newEnvironmentPanel(v.showEnvironment)
-	v.refresh = widget.NewButton("Refresh", v.refreshAll)
-	v.start = widget.NewButton("Start", func() {
+	v.refresh = widget.NewButtonWithIcon("Refresh", theme.ViewRefreshIcon(), v.refreshAll)
+	v.start = widget.NewButtonWithIcon("Start", theme.MediaPlayIcon(), func() {
 		id := v.selected
 		if id == "" { return }
 		v.execute("Starting project", func(ctx context.Context) error { return v.backend.Start(ctx, id) }, nil)
 	})
-	v.stop = widget.NewButton("Stop", func() {
+	v.stop = widget.NewButtonWithIcon("Stop", theme.MediaStopIcon(), func() {
 		id := v.selected
 		if id == "" { return }
 		v.execute("Stopping project", func(ctx context.Context) error { return v.backend.Stop(ctx, id) }, nil)
 	})
-	v.delete = widget.NewButton("Delete", v.confirmDelete)
+	v.delete = widget.NewButtonWithIcon("Delete", theme.DeleteIcon(), v.confirmDelete)
 
-	heading := container.NewBorder(nil, nil, nil, container.NewHBox(v.add, v.refresh),
-		widget.NewLabelWithStyle("Tilt Desktop", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
-	sidebar := container.NewBorder(heading, v.shared, nil, nil, v.projects)
-
-	actions := container.NewHBox(v.start, v.stop, v.delete)
-	details := container.NewVBox(v.title, v.metadata, actions)
-	setupTab := container.NewTabItem("Environment", v.environment.content())
-	tabs := container.NewAppTabs(
-		setupTab,
-		container.NewTabItem("Resources", v.resourceList),
-		container.NewTabItem("Logs", container.NewScroll(v.logs)),
-	)
-	tabs.Select(setupTab)
-	mainContent := container.NewBorder(details, nil, nil, nil, tabs)
-	split := container.NewHSplit(sidebar, mainContent)
-	split.Offset = 0.30
-
-	v.window.SetContent(container.NewBorder(nil, container.NewPadded(v.notice), nil, nil, split))
+	v.window.SetContent(v.content())
 	v.window.SetCloseIntercept(v.confirmClose)
+	v.installMenu()
 	v.syncCatalog()
 	app.Lifecycle().SetOnStarted(v.initializeEnvironment)
 	return v.window, nil
@@ -200,6 +193,8 @@ func (v *view) execute(label string, operation func(context.Context) error, onSu
 // syncCatalog is called only from the Fyne event goroutine. It reads a
 // snapshot from the backend and never invokes slow network operations.
 func (v *view) syncCatalog() {
+	v.syncingCatalog = true
+	defer func() { v.syncingCatalog = false }()
 	states := v.backend.List()
 	for i := range states {
 		current, err := v.backend.Status(states[i].ProjectID)
@@ -290,6 +285,7 @@ func (v *view) updateButtons() {
 	setEnabled(v.start, !v.busy && ok && canStart(state))
 	setEnabled(v.stop, !v.busy && ok && canStop(state))
 	setEnabled(v.delete, !v.busy && ok && canDelete(state))
+	v.syncMenu()
 }
 
 func setEnabled(button *widget.Button, enabled bool) {
