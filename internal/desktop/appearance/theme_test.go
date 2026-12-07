@@ -34,6 +34,12 @@ func TestPlatformTheme(t *testing.T) {
 			{theme.ColorNamePlaceHolder, theme.ColorNameBackground},
 			{theme.ColorNamePrimary, theme.ColorNameBackground},
 			{theme.ColorNameForegroundOnPrimary, theme.ColorNamePrimary},
+			{theme.ColorNameError, theme.ColorNameBackground},
+			{theme.ColorNameSuccess, theme.ColorNameBackground},
+			{theme.ColorNameWarning, theme.ColorNameBackground},
+			{theme.ColorNameForegroundOnError, theme.ColorNameError},
+			{theme.ColorNameForegroundOnSuccess, theme.ColorNameSuccess},
+			{theme.ColorNameForegroundOnWarning, theme.ColorNameWarning},
 		} {
 			ratio := contrast(th.Color(pair[0], variant), th.Color(pair[1], variant))
 			if ratio < 4.5 {
