@@ -9,18 +9,38 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
+
+	"github.com/jmeiracorbal/tilt-desktop/internal/desktop/appearance/darwin"
+	"github.com/jmeiracorbal/tilt-desktop/internal/desktop/appearance/internal/profile"
+	"github.com/jmeiracorbal/tilt-desktop/internal/desktop/appearance/linux"
+	"github.com/jmeiracorbal/tilt-desktop/internal/desktop/appearance/windows"
 )
 
 func TestPlatformTheme(t *testing.T) {
 	app := test.NewApp()
 	defer app.Quit()
-	profile := Current()
-	expected := map[string]string{"darwin": "macOS", "windows": "Windows", "linux": "Linux"}[runtime.GOOS]
-	if profile.Name != expected || profile.SidebarFraction <= 0 || profile.SidebarFraction >= 1 {
-		t.Fatalf("invalid platform profile: %+v", profile)
+	profiles := map[string]profile.Spec{
+		"darwin": darwin.Profile(),
+		"windows": windows.Profile(),
+		"linux": linux.Profile(),
 	}
-	th := profile.Theme()
-	if th.Size(theme.SizeNameButtonRadius) != profile.radius || th.Size(theme.SizeNameText) != profile.text {
+	if Current() != profiles[runtime.GOOS] {
+		t.Fatal("incorrect profile for the compilation target")
+	}
+	for _, spec := range profiles {
+		t.Run(spec.Name, func(t *testing.T) {
+			testProfile(t, spec)
+		})
+	}
+}
+
+func testProfile(t *testing.T, spec profile.Spec) {
+	t.Helper()
+	if spec.SidebarFraction <= 0 || spec.SidebarFraction >= 1 {
+		t.Fatalf("invalid platform profile: %+v", spec)
+	}
+	th := newTheme(spec)
+	if th.Size(theme.SizeNameButtonRadius) != spec.Radius || th.Size(theme.SizeNameText) != spec.Text {
 		t.Fatal("platform metrics were not applied")
 	}
 	if th.Color(theme.ColorNameBackground, theme.VariantLight) == th.Color(theme.ColorNameBackground, theme.VariantDark) {

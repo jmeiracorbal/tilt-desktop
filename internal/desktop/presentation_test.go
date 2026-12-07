@@ -40,7 +40,7 @@ func TestDesktopPreview(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app := test.NewApp()
 			defer app.Quit()
-			app.Settings().SetTheme(previewTheme{Theme: appearance.Current().Theme(), variant: tc.variant})
+			app.Settings().SetTheme(previewTheme{Theme: appearance.Theme(), variant: tc.variant})
 			backend := &stubBackend{entries: []application.State{{
 				ProjectID: "td-example", Directory: "/workspace/example", ClusterName: "td-example",
 				Registered: true, Phase: "idle",

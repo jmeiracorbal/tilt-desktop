@@ -68,7 +68,7 @@ Long-running operations execute off the GUI thread. **Refresh** reconciles the p
 
 ### Platform appearance
 
-Tilt Desktop uses one Go application and one shared Fyne workspace. The compile target selects an explicit macOS, Windows or Linux presentation profile in `internal/desktop/appearance`. The profiles define light and dark palettes, typography sizes, control radii, spacing and sidebar proportions. The app follows the light/dark variant provided by Fyne's system appearance settings. Linux uses a neutral desktop-inspired profile rather than assuming a particular distribution or desktop environment.
+Tilt Desktop uses one Go application and one shared Fyne workspace. The compile target selects an explicit presentation profile from `internal/desktop/appearance/darwin`, `windows` or `linux` using Go's `runtime.GOOS` constant. The common theme remains in `appearance/theme.go`, and the profiles share only a typed data contract in `appearance/internal/profile`. The profiles define light and dark palettes, typography sizes, control radii, spacing and sidebar proportions. The app follows the light/dark variant provided by Fyne's system appearance settings. Linux uses a neutral desktop-inspired profile rather than assuming a particular distribution or desktop environment.
 
 The project sidebar, independent Environment page, resource and log pages, and structured dependency results share the same application operations. Menus use Fyne's native macOS menu bar and its window menus on Linux and Windows, with Command shortcuts on macOS and Control shortcuts elsewhere. The application icon is reused from the existing package asset.
 

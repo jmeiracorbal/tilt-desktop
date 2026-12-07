@@ -28,7 +28,7 @@ func main() {
 
 func run() (err error) {
 	gui := app.NewWithID("dev.tilt-desktop")
-	gui.Settings().SetTheme(appearance.Current().Theme())
+	gui.Settings().SetTheme(appearance.Theme())
 	gui.SetIcon(fyne.NewStaticResource("Icon.png", appIcon))
 	if err := environment.ConfigureProcessPath(); err != nil {
 		return showStartupError(gui, fmt.Errorf("configure executable PATH: %w", err))
