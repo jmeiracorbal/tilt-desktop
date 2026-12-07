@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"errors"
 	"fmt"
 	"log"
@@ -12,8 +13,12 @@ import (
 
 	"github.com/jmeiracorbal/tilt-desktop/internal/application"
 	"github.com/jmeiracorbal/tilt-desktop/internal/desktop"
+	"github.com/jmeiracorbal/tilt-desktop/internal/desktop/appearance"
 	"github.com/jmeiracorbal/tilt-desktop/internal/environment"
 )
+
+//go:embed Icon.png
+var appIcon []byte
 
 func main() {
 	if err := run(); err != nil {
@@ -23,6 +28,8 @@ func main() {
 
 func run() (err error) {
 	gui := app.NewWithID("dev.tilt-desktop")
+	gui.Settings().SetTheme(appearance.Current().Theme())
+	gui.SetIcon(fyne.NewStaticResource("Icon.png", appIcon))
 	if err := environment.ConfigureProcessPath(); err != nil {
 		return showStartupError(gui, fmt.Errorf("configure executable PATH: %w", err))
 	}
