@@ -64,7 +64,17 @@ jobs:
           "C:\msys64\mingw64\bin" >> $env:GITHUB_PATH
 
       - name: Verify Go source and dependencies
+        env:
+          TILT_DESKTOP_PREVIEW_DIR: ${{ runner.temp }}/tilt-desktop-preview
         run: go test -tags ci -count=1 ./...
+
+      - name: Upload desktop appearance previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-preview-${{ matrix.target }}
+          path: ${{ runner.temp }}/tilt-desktop-preview/*.png
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Build headless installer preflight
         if: runner.os != 'macOS'
