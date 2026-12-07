@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
-  echo "Usage: bash packaging/macos/release.sh <macos-arm64|macos-amd64> <output.pkg>" >&2
+  echo "Usage: bash packaging/macos/release.sh <macos-arm64|macos-amd64> <output.dmg>" >&2
   exit 2
 fi
 if [[ "${GITHUB_REF_TYPE:-}" != tag || "${GITHUB_EVENT_NAME:-}" != push ]]; then
@@ -10,23 +10,17 @@ if [[ "${GITHUB_REF_TYPE:-}" != tag || "${GITHUB_EVENT_NAME:-}" != push ]]; then
   exit 1
 fi
 
-: "${APPLE_CERTIFICATES_P12_BASE64:?Missing signing certificates}"
-: "${APPLE_CERTIFICATES_PASSWORD:?Missing certificate password}"
+: "${APPLE_CERTIFICATE_P12_BASE64:?Missing signing certificate}"
+: "${APPLE_CERTIFICATE_PASSWORD:?Missing certificate password}"
 : "${APPLE_NOTARY_KEY_BASE64:?Missing notarization API key}"
 : "${APPLE_NOTARY_KEY_ID:?Missing notarization key ID}"
 : "${APPLE_NOTARY_ISSUER_ID:?Missing notarization issuer ID}"
 : "${MACOS_APP_IDENTITY:?Missing Developer ID Application identity}"
-: "${MACOS_INSTALLER_IDENTITY:?Missing Developer ID Installer identity}"
 
 case "$MACOS_APP_IDENTITY" in
   "Developer ID Application: "*) ;;
   *) echo "Invalid application signing identity" >&2; exit 2 ;;
 esac
-case "$MACOS_INSTALLER_IDENTITY" in
-  "Developer ID Installer: "*) ;;
-  *) echo "Invalid installer signing identity" >&2; exit 2 ;;
-esac
-
 git merge-base --is-ancestor HEAD origin/main
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
@@ -47,18 +41,18 @@ cleanup() {
 }
 trap cleanup EXIT
 
-printf '%s' "$APPLE_CERTIFICATES_P12_BASE64" | base64 -D > "$work/certificates.p12"
+printf '%s' "$APPLE_CERTIFICATE_P12_BASE64" | base64 -D > "$work/certificate.p12"
 printf '%s' "$APPLE_NOTARY_KEY_BASE64" | base64 -D > "$work/notary.p8"
-unset APPLE_CERTIFICATES_P12_BASE64 APPLE_NOTARY_KEY_BASE64
+unset APPLE_CERTIFICATE_P12_BASE64 APPLE_NOTARY_KEY_BASE64
 password=$(openssl rand -hex 32)
 security create-keychain -p "$password" "$keychain"
 security set-keychain-settings -lut 3600 "$keychain"
 security unlock-keychain -p "$password" "$keychain"
-security import "$work/certificates.p12" -k "$keychain" -P "$APPLE_CERTIFICATES_PASSWORD" \
-  -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/productsign
+security import "$work/certificate.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" \
+  -T /usr/bin/codesign
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
-rm "$work/certificates.p12"
-unset password APPLE_CERTIFICATES_PASSWORD
+rm "$work/certificate.p12"
+unset password APPLE_CERTIFICATE_PASSWORD
 
 export MACOS_SIGNING_KEYCHAIN="$keychain"
 bash "$script_dir/build.sh" "$1" "$2" release
@@ -75,5 +69,5 @@ fi
 
 xcrun stapler staple "$2"
 xcrun stapler validate "$2"
-pkgutil --check-signature "$2"
-spctl --assess --type install --verbose=2 "$2"
+codesign --verify --strict "$2"
+spctl --assess --type open --context context:primary-signature --verbose=2 "$2"

@@ -31,11 +31,11 @@ jobs:
           - target: macos-arm64
             runner: macos-15
             goos: darwin
-            archive: TiltDesktop-macos-arm64.pkg
+            archive: TiltDesktop-macos-arm64.dmg
           - target: macos-amd64
             runner: macos-15-intel
             goos: darwin
-            archive: TiltDesktop-macos-amd64.pkg
+            archive: TiltDesktop-macos-amd64.dmg
           - target: windows-amd64
             runner: windows-2025
             goos: windows
@@ -108,6 +108,7 @@ jobs:
           set -euo pipefail
           bash -n packaging/macos/build.sh
           bash -n packaging/macos/release.sh
+          bash -n packaging/macos/verify.sh
           if env -i PATH="$PATH" GITHUB_REF_TYPE=tag GITHUB_EVENT_NAME=push \
               bash packaging/macos/release.sh "${{ matrix.target }}" "${{ matrix.archive }}"; then
             echo "Release accepted missing credentials" >&2
@@ -115,45 +116,30 @@ jobs:
           fi
           test ! -e "${{ matrix.archive }}"
 
-      - name: Build macOS development installer
+      - name: Build macOS development disk image
         if: runner.os == 'macOS' && !(github.event_name == 'push' && github.ref_type == 'tag')
         run: bash packaging/macos/build.sh ${{ matrix.target }} ${{ matrix.archive }} development
 
-      - name: Sign and notarize macOS release installer
+      - name: Sign and notarize macOS release disk image
         if: runner.os == 'macOS' && github.event_name == 'push' && github.ref_type == 'tag'
         env:
-          APPLE_CERTIFICATES_P12_BASE64: ${{ secrets.APPLE_CERTIFICATES_P12_BASE64 }}
-          APPLE_CERTIFICATES_PASSWORD: ${{ secrets.APPLE_CERTIFICATES_PASSWORD }}
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_NOTARY_KEY_BASE64: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
           APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
           MACOS_APP_IDENTITY: ${{ vars.MACOS_APP_IDENTITY }}
-          MACOS_INSTALLER_IDENTITY: ${{ vars.MACOS_INSTALLER_IDENTITY }}
         run: bash packaging/macos/release.sh ${{ matrix.target }} ${{ matrix.archive }}
 
-      - name: Verify macOS installer on native runner
+      - name: Verify macOS disk image and application copy
         if: runner.os == 'macOS'
         shell: bash
         run: |
+          mode=development
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
-            sudo installer -pkg "${{ matrix.archive }}" -target /
-          else
-            sudo installer -pkg "${{ matrix.archive }}" -target / -allowUntrusted
+            mode=release
           fi
-          work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
-          pkgutil --expand "${{ matrix.archive }}" "$work/expanded"
-          for resource in logo.png welcome.rtf conclusion.rtf; do
-            test -n "$(find "$work/expanded/Resources" -type f -name "$resource" -size +0c -print)"
-          done
-          pkgutil --pkg-info dev.tilt-desktop.pkg
-          codesign --verify --strict /Applications/TiltDesktop.app
-          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' /Applications/TiltDesktop.app/Contents/Info.plist)
-          test -x "/Applications/TiltDesktop.app/Contents/MacOS/$executable"
-          case "${{ matrix.target }}" in
-            macos-arm64) lipo "/Applications/TiltDesktop.app/Contents/MacOS/$executable" -verify_arch arm64 ;;
-            macos-amd64) lipo "/Applications/TiltDesktop.app/Contents/MacOS/$executable" -verify_arch x86_64 ;;
-          esac
+          bash packaging/macos/verify.sh ${{ matrix.target }} ${{ matrix.archive }} "$mode"
 
       - name: Archive Windows executable
         if: runner.os == 'Windows'
@@ -192,7 +178,7 @@ jobs:
             case "$target" in
               linux-amd64) archive="TiltDesktop-$target.tar.xz"; checker=tilt-desktop-check; suffix='' ;;
               windows-amd64) archive="TiltDesktop-$target.zip"; checker=tilt-desktop-check.exe; suffix='.exe' ;;
-              macos-*) archive="TiltDesktop-$target.pkg"; checker=''; suffix='' ;;
+              macos-*) archive="TiltDesktop-$target.dmg"; checker=''; suffix='' ;;
             esac
             directory="packages/tilt-desktop-$target"
             entries=("$directory"/*)
@@ -276,5 +262,5 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" release/TiltDesktop-* release/tilt-desktop-check-* release/SHA256SUMS \
             --verify-tag --title "Tilt Desktop $GITHUB_REF_NAME" --generate-notes \
-            --notes "macOS installers are Developer ID signed and notarized by Apple. Docker, k3d and Tilt must be installed separately." \
+            --notes "macOS disk images and applications are Developer ID signed and notarized by Apple. Docker, k3d and Tilt must be installed separately." \
             "${flags[@]}"
