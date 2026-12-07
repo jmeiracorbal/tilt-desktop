@@ -80,11 +80,25 @@ func (t *desktopTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant
 		return rgb(p.disabled)
 	case theme.ColorNameDisabledButton, theme.ColorNameScrollBarBackground:
 		return rgb(p.header)
+	case theme.ColorNameError:
+		return semanticColor(variant, 0xb42318, 0xff8c82)
+	case theme.ColorNameSuccess:
+		return semanticColor(variant, 0x18723b, 0x6edb9a)
+	case theme.ColorNameWarning:
+		return semanticColor(variant, 0x8a4b08, 0xffcb71)
+	case theme.ColorNameForegroundOnError, theme.ColorNameForegroundOnSuccess, theme.ColorNameForegroundOnWarning:
+		return semanticColor(variant, 0xffffff, 0x181818)
 	default:
-		// Semantic error/success/warning colors and other Fyne roles are
-		// deliberately shared, as are fonts and icons.
+		// Non-overridden Fyne roles, fonts and icons are intentionally shared.
 		return t.Theme.Color(name, variant)
 	}
+}
+
+func semanticColor(variant fyne.ThemeVariant, light, dark uint32) color.Color {
+	if variant == theme.VariantLight {
+		return rgb(light)
+	}
+	return rgb(dark)
 }
 
 func (t *desktopTheme) Size(name fyne.ThemeSizeName) float32 {
