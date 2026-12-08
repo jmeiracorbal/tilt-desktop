@@ -2,7 +2,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Tilt Desktop" Manufacturer="Tilt Desktop" Version="$(var.Version)"
            UpgradeCode="8D9D08EC-28FC-4C23-AB37-F4CC80E77028" Scope="perMachine">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Tilt Desktop is already installed." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Tilt Desktop is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <Property Id="ARPNOMODIFY" Value="1" />
     <Icon Id="AppIcon" SourceFile="$(var.Executable)" />

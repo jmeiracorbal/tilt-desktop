@@ -28,17 +28,8 @@ mkdir -p "$work/deb/DEBIAN" "$work/debian"
 cp packaging/linux/debian/control "$work/debian/control"
 depends=$(cd "$work" && dpkg-shlibdeps -O -e"$payload/usr/bin/tilt-desktop")
 [[ "$depends" == shlibs:Depends=* && -n "${depends#shlibs:Depends=}" ]]
-cat > "$work/deb/DEBIAN/control" <<EOF
-Package: tilt-desktop
-Version: $debversion
-Architecture: amd64
-Section: devel
-Priority: optional
-Maintainer: Tilt Desktop maintainers
-Depends: ${depends#shlibs:Depends=}
-Description: Local Kubernetes development environment manager
- Manage local k3d clusters and Tilt development sessions.
-EOF
+awk '!/^Source:/ && NF { print }' packaging/linux/debian/control > "$work/deb/DEBIAN/control"
+printf 'Version: %s\nDepends: %s\n' "$debversion" "${depends#shlibs:Depends=}" >> "$work/deb/DEBIAN/control"
 dpkg-deb --root-owner-group --build "$work/deb" "$output/TiltDesktop-linux-amd64.deb"
 
 # Build the RPM using Fedora's dependency generators and packaging macros.
@@ -46,18 +37,7 @@ dpkg-deb --root-owner-group --build "$work/deb" "$output/TiltDesktop-linux-amd64
 # verified separately by the native package managers.
 docker run --rm \
   -v "$payload:/payload:ro" \
-  -v "$repo/packaging/linux/tilt-desktop.spec:/tilt-desktop.spec:ro" \
+  -v "$repo/packaging/linux:/packaging:ro" \
   -v "$output:/output" \
   -e "PACKAGE_VERSION=$version" -e "OUTPUT_UID=$(id -u)" -e "OUTPUT_GID=$(id -g)" \
-  fedora:44 bash -euc '
-    dnf -y install rpm-build redhat-rpm-config
-    numeric=${PACKAGE_VERSION%%-*}
-    release=1
-    if [[ "$PACKAGE_VERSION" == *-* ]]; then release="0.${PACKAGE_VERSION#*-}"; release=${release//-/.}; fi
-    rpmbuild -bb --define "package_version $numeric" --define "package_release $release" /tilt-desktop.spec
-    shopt -s nullglob
-    packages=(/root/rpmbuild/RPMS/x86_64/tilt-desktop-*.rpm)
-    test "${#packages[@]}" -eq 1
-    install -m 0644 "${packages[0]}" /output/TiltDesktop-linux-amd64.rpm
-    chown "$OUTPUT_UID:$OUTPUT_GID" /output/TiltDesktop-linux-amd64.rpm
-  '
+  fedora:44 bash /packaging/rpm/build.sh
