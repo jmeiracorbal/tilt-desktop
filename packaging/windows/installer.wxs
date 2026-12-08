@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Tilt Desktop" Manufacturer="Tilt Desktop" Version="$(var.Version)"
+           UpgradeCode="8D9D08EC-28FC-4C23-AB37-F4CC80E77028" Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Tilt Desktop is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Icon Id="AppIcon" SourceFile="$(var.Executable)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Tilt Desktop">
+        <Component Id="DesktopApplication" Guid="A37BD8A7-7162-40F0-867D-98D2EDCBAE74">
+          <File Id="DesktopExecutable" Source="$(var.Executable)" Name="TiltDesktop.exe" KeyPath="yes">
+            <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Tilt Desktop"
+                      Advertise="yes" WorkingDirectory="INSTALLFOLDER" />
+          </File>
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Application" Title="Tilt Desktop" Level="1">
+      <ComponentRef Id="DesktopApplication" />
+    </Feature>
+    <UIRef Id="DesktopInstallerUI" />
+  </Package>
+</Wix>

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Tilt Desktop
+Comment=Local Kubernetes development environment manager
+Exec=tilt-desktop
+Icon=tilt-desktop
+Terminal=false
+Categories=Development;
+StartupNotify=true

@@ -1,0 +1,9 @@
+Source: tilt-desktop
+Section: devel
+Priority: optional
+Maintainer: Tilt Desktop maintainers
+
+Package: tilt-desktop
+Architecture: amd64
+Description: Local Kubernetes development environment manager
+ Manage local k3d clusters and Tilt development sessions.
