@@ -26,8 +26,10 @@ jobs:
           - target: linux-amd64
             runner: ubuntu-24.04
             goos: linux
-            archive: TiltDesktop-linux-amd64.tar.xz
-            checker: tilt-desktop-check
+            archive: |
+              TiltDesktop-linux-amd64.deb
+              TiltDesktop-linux-amd64.rpm
+              install.sh
           - target: macos-arm64
             runner: macos-15
             goos: darwin
@@ -39,8 +41,7 @@ jobs:
           - target: windows-amd64
             runner: windows-2025
             goos: windows
-            archive: TiltDesktop-windows-amd64.zip
-            checker: tilt-desktop-check.exe
+            archive: TiltDesktop-windows-amd64.msi
     steps:
       - uses: actions/checkout@v6
         with:
@@ -55,7 +56,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libgl1-mesa-dev libegl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev wayland-protocols libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev
+          sudo apt-get install -y --no-install-recommends libgl1-mesa-dev libegl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev wayland-protocols libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev dpkg-dev desktop-file-utils
 
       - name: Configure Windows C compiler
         if: runner.os == 'Windows'
@@ -76,17 +77,22 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Build headless installer preflight
-        if: runner.os != 'macOS'
-        env:
-          CGO_ENABLED: '0'
-        run: go build -trimpath -o ${{ matrix.checker }} ./cmd/tilt-desktop-check
+      - name: Build and verify Linux native packages
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for script in packaging/linux/*.sh; do bash -n "$script"; done
+          bash packaging/linux/build.sh .
+          bash packaging/linux/verify.sh .
+          cp packaging/linux/install.sh install.sh
 
       - name: Install pinned Fyne packaging tool
+        if: runner.os != 'Linux'
         run: go install fyne.io/tools/cmd/fyne@v1.7.4
 
-      - name: Add Fyne tool to PATH on Unix
-        if: runner.os != 'Windows'
+      - name: Add Fyne tool to PATH on macOS
+        if: runner.os == 'macOS'
         run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Add Fyne tool to PATH on Windows
@@ -95,11 +101,8 @@ jobs:
         run: '"$(go env GOPATH)\bin" >> $env:GITHUB_PATH'
 
       - name: Native desktop packaging
+        if: runner.os != 'Linux'
         run: fyne package -os ${{ matrix.goos }} -src ./cmd/tilt-desktop -name TiltDesktop -app-id dev.tilt-desktop
-
-      - name: Archive Linux desktop package
-        if: runner.os == 'Linux'
-        run: mv TiltDesktop.tar.xz ${{ matrix.archive }}
 
       - name: Validate macOS packaging scripts
         if: runner.os == 'macOS'
@@ -141,18 +144,21 @@ jobs:
           fi
           bash packaging/macos/verify.sh ${{ matrix.target }} ${{ matrix.archive }} "$mode"
 
-      - name: Archive Windows executable
+      - name: Build Windows MSI
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path cmd/tilt-desktop/TiltDesktop.exe -DestinationPath ${{ matrix.archive }}
+        run: ./packaging/windows/build.ps1 -Output ${{ matrix.archive }}
+
+      - name: Verify Windows install and uninstall
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./packaging/windows/verify.ps1 -Package ${{ matrix.archive }}
 
       - name: Upload native desktop package
         uses: actions/upload-artifact@v4
         with:
           name: tilt-desktop-${{ matrix.target }}
-          path: |
-            ${{ matrix.archive }}
-            ${{ matrix.checker }}
+          path: ${{ matrix.archive }}
           if-no-files-found: error
           retention-days: 14
 
@@ -176,23 +182,18 @@ jobs:
           shopt -s nullglob dotglob
           for target in linux-amd64 macos-arm64 macos-amd64 windows-amd64; do
             case "$target" in
-              linux-amd64) archive="TiltDesktop-$target.tar.xz"; checker=tilt-desktop-check; suffix='' ;;
-              windows-amd64) archive="TiltDesktop-$target.zip"; checker=tilt-desktop-check.exe; suffix='.exe' ;;
-              macos-*) archive="TiltDesktop-$target.dmg"; checker=''; suffix='' ;;
+              linux-amd64) files=(TiltDesktop-linux-amd64.deb TiltDesktop-linux-amd64.rpm install.sh) ;;
+              windows-amd64) files=(TiltDesktop-windows-amd64.msi) ;;
+              macos-*) files=("TiltDesktop-$target.dmg") ;;
             esac
             directory="packages/tilt-desktop-$target"
             entries=("$directory"/*)
-            test -f "$directory/$archive"
-            test -s "$directory/$archive"
-            cp -- "$directory/$archive" "release/$archive"
-            if [[ -n "$checker" ]]; then
-              test "${#entries[@]}" -eq 2
-              test -f "$directory/$checker"
-              test -s "$directory/$checker"
-              cp -- "$directory/$checker" "release/tilt-desktop-check-$target$suffix"
-            else
-              test "${#entries[@]}" -eq 1
-            fi
+            test "${#entries[@]}" -eq "${#files[@]}"
+            for file in "${files[@]}"; do
+              test -f "$directory/$file"
+              test -s "$directory/$file"
+              cp -- "$directory/$file" "release/$file"
+            done
           done
 
       - name: Generate and verify SHA-256 manifest
@@ -200,7 +201,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sha256sum -- TiltDesktop-* tilt-desktop-check-* > SHA256SUMS
+          sha256sum -- TiltDesktop-* install.sh > SHA256SUMS
           test "$(wc -l < SHA256SUMS)" -eq 6
           sha256sum --strict --check SHA256SUMS
 
@@ -260,7 +261,7 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             flags+=(--prerelease --latest=false)
           fi
-          gh release create "$GITHUB_REF_NAME" release/TiltDesktop-* release/tilt-desktop-check-* release/SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" release/TiltDesktop-* release/install.sh release/SHA256SUMS \
             --verify-tag --title "Tilt Desktop $GITHUB_REF_NAME" --generate-notes \
-            --notes "macOS disk images and applications are Developer ID signed and notarized by Apple. Docker, k3d and Tilt must be installed separately." \
+            --notes "macOS disk images and applications are Developer ID signed and notarized by Apple. Windows MSI and Linux packages are unsigned. Docker, k3d and Tilt must be installed separately." \
             "${flags[@]}"

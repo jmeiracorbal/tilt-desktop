@@ -82,7 +82,7 @@ At application startup, Tilt Desktop opens the **Environment** tab and checks Do
 
 On macOS, Finder does not inherit the interactive shell's PATH. Both the desktop and the headless checker preserve inherited absolute PATH entries and add the standard Homebrew, Docker Desktop user CLI and system directories. All probes and child processes use this same process PATH. No shell initialization files are executed and no system or user configuration is changed.
 
-The developer and installer-tooling command `tilt-desktop-check` (`tilt-desktop-check.exe` on Windows) uses the same Go evaluator without Fyne, a display, CGO or access to the project catalog:
+The developer diagnostic command `tilt-desktop-check` (`tilt-desktop-check.exe` on Windows) uses the same Go evaluator without Fyne, a display, CGO or access to the project catalog:
 
 ```sh
 CGO_ENABLED=0 go build -o tilt-desktop-check ./cmd/tilt-desktop-check
@@ -95,27 +95,57 @@ Starting a project requires Docker, k3d, Tilt and a reachable Linux-container da
 
 ### Native build artifacts
 
-The `Desktop packages` GitHub Actions workflow creates native packages using the pinned Fyne CLI and the Go module lockfile:
+The `Desktop packages` workflow builds the following x86-64 Linux and Windows packages and native macOS disk images:
 
 | Target | CI artifact | Package |
 | --- | --- | --- |
-| Linux x86-64 | `tilt-desktop-linux-amd64` | `TiltDesktop-linux-amd64.tar.xz` |
+| Linux Debian/Ubuntu x86-64 | `tilt-desktop-linux-amd64` | `TiltDesktop-linux-amd64.deb` |
+| Linux Fedora/RHEL-family x86-64 | `tilt-desktop-linux-amd64` | `TiltDesktop-linux-amd64.rpm` |
+| Linux command-line installer | `tilt-desktop-linux-amd64` | `install.sh` |
 | macOS Apple Silicon | `tilt-desktop-macos-arm64` | `TiltDesktop-macos-arm64.dmg` |
 | macOS Intel | `tilt-desktop-macos-amd64` | `TiltDesktop-macos-amd64.dmg` |
-| Windows x86-64 | `tilt-desktop-windows-amd64` | `TiltDesktop-windows-amd64.zip` |
+| Windows x86-64 | `tilt-desktop-windows-amd64` | `TiltDesktop-windows-amd64.msi` |
 
-Each macOS artifact contains only its architecture-specific `.dmg`. Linux and Windows retain their headless checkers for installer tooling. The macOS image is built with Apple's hdiutil and contains the existing Tilt Desktop application icon, a branded volume icon and an Applications shortcut for drag-and-drop installation. No administrator privileges are required to build or verify the image; no installation scripts or package receipts are created. Native CI mounts each image, verifies its contents and copies the app into a temporary Applications directory to verify its architecture and code signature. Development builds use version 0.0.1; tagged builds use the numeric portion of the tag for bundle metadata.
+Linux builds share one executable and desktop entry. DEB and RPM packages declare system-library dependencies using their native dependency generators and install the executable, icon and application launcher through the package manager. The executable is built on Ubuntu 24.04; CI targets Ubuntu 24.04, Debian 13 and Fedora 44 for installation/removal. Other distributions and older releases are not validated; a sufficiently recent glibc and available graphical libraries are required. The RPM metadata does not grant a license (`LicenseRef-Unspecified`).
+
+Windows uses a pinned WiX toolset to build an MSI with an installation wizard, Program Files location, Start menu integration and Windows Installer registration. Native CI checks installation and removal. Windows MSI versions use the numeric part of the tag (maximum 255.255.65535); prereleases with the same numeric version require uninstalling the previous build before installing another. CI development builds use 0.0.1. Linux package versions retain prerelease information.
+
+macOS images retain their existing drag-and-drop installation and signing policy. All platforms use the in-app environment diagnostic; the developer-only checker remains buildable from source, but no standalone checker is distributed. No package installs or modifies Docker, k3d or Tilt. Removing the application does not remove project data, clusters or user configuration. Close running Tilt Desktop instances before installing, upgrading or removing the application.
 
 ### Tagged releases
 
-Pushing a version tag from the history of `main` (for example `v0.1.0-rc.1`) runs the same native matrix. The release-assets job collects the four packages and the Linux and Windows checkers, generates `SHA256SUMS`, and verifies all six checksums. Only a valid tag push can publish a release, after every native build and verification succeeds, including Developer ID signing and Apple notarization of both macOS disk images. Prerelease tags are published as prereleases, not as the latest stable version. Publication does not create tags or overwrite an existing release.
+A version tag from the history of `main` (for example `v0.1.0-rc.1`) runs the native matrix. The release-assets job collects five native packages and the Linux installer script, verifies exact artifact contents and generates `SHA256SUMS` for six files. All native jobs must pass before publication, including macOS Developer ID signing and notarization. Prerelease tags publish as prereleases, not the latest stable version. Publication does not create tags or overwrite existing releases.
 
-Download the package and checksum manifest from [GitHub Releases](https://github.com/jmeiracorbal/tilt-desktop/releases), or use the retained CI artifacts for testing. Standalone checkers are distributed only for Linux and Windows:
+Download from [GitHub Releases](https://github.com/jmeiracorbal/tilt-desktop/releases), or use CI artifacts for development testing. Linux packages and Windows MSI are not publisher-signed. A checksum verifies integrity against the downloaded manifest, not an independent publisher signature.
 
-| Target | Checker |
-| --- | --- |
-| Linux x86-64 | `tilt-desktop-check-linux-amd64` |
-| Windows x86-64 | `tilt-desktop-check-windows-amd64.exe` |
+### Install on Linux
+
+On supported Debian or Ubuntu systems, download the DEB and install it through APT:
+
+```sh
+sudo apt install ./TiltDesktop-linux-amd64.deb
+```
+
+On Fedora, download the RPM and use DNF:
+
+```sh
+sudo dnf install ./TiltDesktop-linux-amd64.rpm
+```
+
+For command-line installation, download the published installer script from the latest stable release and run it as your normal user:
+
+```sh
+curl -fsSLo install.sh https://github.com/jmeiracorbal/tilt-desktop/releases/latest/download/install.sh
+bash install.sh
+```
+
+The script selects the package by Linux distribution and x86-64 architecture, resolves one release tag, verifies the downloaded package against the release's SHA-256 manifest and invokes APT or DNF. Unsupported distributions, missing dependencies and checksum mismatches fail explicitly. An explicit tag can be passed as the script's sole argument for a specific release. Review the script before running it. The download script is published only after the release pipeline succeeds; a stable release is required for the default URL.
+
+Open Tilt Desktop from the desktop application menu or run `tilt-desktop`. Uninstall with `sudo apt remove tilt-desktop` or `sudo dnf remove tilt-desktop`.
+
+### Install on Windows
+
+Download `TiltDesktop-windows-amd64.msi` and double-click it to open the setup wizard. The installer uses the system Program Files directory and requires administrator approval. Launch Tilt Desktop from the Start menu; uninstall it from Settings > Apps > Installed apps. Windows SmartScreen may warn about the unsigned installer. Docker, k3d and Tilt must be available to the desktop user; Go is not required.
 
 ### macOS release signing
 
@@ -145,7 +175,7 @@ grep -E '  TiltDesktop-macos-arm64\.dmg$' SHA256SUMS | shasum -a 256 -c
 
 Open the matching DMG in Finder, drag Tilt Desktop onto the Applications shortcut, eject the disk image and launch Tilt Desktop from Applications. Quit any existing running copy before replacing it. Go and Fyne are not required on the target machine. The desktop checks dependencies on launch as your user; missing dependencies are reported, not installed automatically.
 
-CI development disk images are unsigned and not notarized; their apps have ad-hoc signatures. Gatekeeper may restrict development installation or launch. Published version-tag disk images and their applications require Developer ID signatures and an accepted, stapled notarization ticket. A normal first-open confirmation may still appear. Checksums verify integrity, not publisher identity. Do not disable system security protections. Docker, k3d and Tilt remain external prerequisites. Real Docker/k3d/Tilt integration is validated only on Linux; native GUI and runtime behavior on macOS and Windows remain unverified. Linux curl installation and the Windows installer remain pending.
+CI development disk images are unsigned and not notarized; their apps have ad-hoc signatures. Gatekeeper may restrict development installation or launch. Published version-tag disk images and their applications require Developer ID signatures and an accepted, stapled notarization ticket. A normal first-open confirmation may still appear. Checksums verify integrity, not publisher identity. Do not disable system security protections. Docker, k3d and Tilt remain external prerequisites. Real Docker/k3d/Tilt integration is validated only on Linux; native GUI and runtime behavior on macOS and Windows remain unverified. Actual Linux and Windows desktop runtime behavior still requires manual validation.
 
 ## Application manager
 

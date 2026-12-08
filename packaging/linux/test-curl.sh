@@ -5,7 +5,8 @@ writeout=
 url=
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --proto|--tlsv1.2) shift; if [[ "$1" == '=https' ]]; then shift; fi ;;
+    --proto) [[ "$2" == '=https' ]]; shift 2 ;;
+    --tlsv1.2) shift ;;
     --fail|--silent|--show-error|--location) shift ;;
     --output) output=$2; shift 2 ;;
     --write-out) writeout=$2; shift 2 ;;
