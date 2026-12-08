@@ -5,8 +5,9 @@
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Tilt Desktop is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <Property Id="ARPNOMODIFY" Value="1" />
-    <Icon Id="AppIcon" SourceFile="$(var.Executable)" />
-    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Icon Id="AppIcon.exe" SourceFile="$(var.Executable)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.exe" />
+    <StandardDirectory Id="ProgramMenuFolder" />
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Tilt Desktop">
         <Component Id="DesktopApplication" Guid="A37BD8A7-7162-40F0-867D-98D2EDCBAE74">

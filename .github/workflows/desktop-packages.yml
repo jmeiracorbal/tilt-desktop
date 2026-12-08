@@ -144,6 +144,12 @@ jobs:
           fi
           bash packaging/macos/verify.sh ${{ matrix.target }} ${{ matrix.archive }} "$mode"
 
+      - name: Install pinned WiX build runtime
+        if: runner.os == 'Windows'
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '6.0.428'
+
       - name: Build Windows MSI
         if: runner.os == 'Windows'
         shell: pwsh
